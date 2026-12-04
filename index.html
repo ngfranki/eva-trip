@@ -347,6 +347,13 @@
   .row.done .rcard .nm{text-decoration:line-through; text-decoration-color:var(--muted)}
   .rcard .kin{font-size:0.75rem; color:var(--muted); font-weight:600; margin-right:5px}
   .rcard .ad{font-size:0.8125rem; color:var(--muted); margin-top:2px; word-break:break-word}
+  /* 日文／中文名：細一號、淺色，長名換行，唔好撐破行 */
+  .nm2{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.35;color:var(--muted);
+       letter-spacing:0;overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%}
+  .stopButton .nm2{font-size:12px;font-weight:400}
+  .sheet h3:has(+ .nm2){margin-bottom:2px}
+  .sheet h3 + .nm2{margin-bottom:14px}
+  .leaflet-popup-content .nm2,.gm-style .nm2{color:#6C757D}
   .rcard .nt{font-size:0.875rem; color:var(--ink2); margin-top:5px; white-space:pre-wrap; word-break:break-word; line-height:1.5;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
   .ntlink,.noteref a,.prow a.ntlink{color:var(--link); text-decoration:underline; text-underline-offset:2px; font-weight:600; word-break:break-all}
@@ -1312,6 +1319,22 @@
   }
   var $=function(id){return document.getElementById(id);};
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  // 日文／中文只係顯示。比較時去掉首尾空白、大小寫、全形／半形空格。唔改 x.name，唔寫 x.names。
+  function nameFold(s){
+    return String(s==null?'':s).trim().replace(/[ \u3000\u00A0]/g,'').toLowerCase();
+  }
+  function altNameHTML(x){
+    var n=x&&x.names;
+    if(!n || typeof n!=='object') return '';
+    var base=nameFold(x.name);
+    var ja=n.ja==null?'':String(n.ja), zh=n.zh==null?'':String(n.zh);
+    var showJa=nameFold(ja) && nameFold(ja)!==base;
+    var showZh=nameFold(zh) && nameFold(zh)!==base;
+    if(!showJa && !showZh) return '';
+    var text=(showJa && showZh && nameFold(ja)===nameFold(zh)) ? ja.trim()
+      : [].concat(showJa?['日 '+ja.trim()]:[], showZh?['中 '+zh.trim()]:[]).join(' ／ ');
+    return '<span class="nm2">'+esc(text)+'</span>';
+  }
   function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
   function kd(k){ return KINDS[k]||KINDS.place; }
   function dayColor(i){ return getComputedStyle(document.documentElement).getPropertyValue(DCOL[i%DCOL.length]).trim()||'#8FAF86'; }
@@ -4450,7 +4473,7 @@
     field(x.kind==='flight'?'起飛':'時間',x.time || (time?(time.est?'約 ':'')+minHM(time.at):''));
     if(x.kind==='flight')field('抵達',x.arrivalLocal && (x.arrivalDate+' '+x.arrivalLocal));
     if(!kd(x.kind).geo)field('地址',x.addr);field('確認編號',x.conf);field('費用',x.cost?fmtCcy(itemCcy(x),x.cost):'');
-    var h='<div class="stopRead"><small>'+esc(kd(x.kind).n)+'</small><h3>'+esc(x.name)+'</h3><dl>'+fields.join('')+'</dl>';
+    var h='<div class="stopRead"><small>'+esc(kd(x.kind).n)+'</small><h3>'+esc(x.name)+'</h3>'+altNameHTML(x)+'<dl>'+fields.join('')+'</dl>';
     h+=stopPlacePreview(x,true);
     if(x.files && x.files.length)h+='<section><h4>所需文件</h4>'+readFiles(x,'stop')+'</section>';
     if(x.note)h+='<section><h4>行程資料</h4><div class="readText">'+noteHtml(x)+'</div></section>';
@@ -4464,7 +4487,7 @@
       ? '<button type="button" class="stopPin" data-act="pinjump" data-id="'+esc(x.id)+'" style="--pin-color:'+point.c+'" aria-label="'+esc('在地圖查看 '+point.n+' 號 · '+x.name)+'"><b>'+point.n+'</b></button>'
       : '<span class="stopType" aria-hidden="true">'+kico(x.kind,17)+'</span>';
     var files=fileEntries(x).length, id=esc(x.id);
-    return '<div class="row timedStop'+(x.done?' done':'')+'" data-read-at="item-'+id+'" data-id="'+id+'" draggable="true"><button type="button" class="stopGrip" data-act="movestop" data-id="'+id+'" aria-label="'+esc('移動行程：'+x.name)+'" title="長按拖動，或點一下選日期及位置">'+ic('grip',17)+'</button>'+badge+'<button class="stopButton" data-act="readstop" data-id="'+id+'"><time>'+esc((r.est?'約 ':'')+minHM(r.at))+'</time><span>'+esc(x.name)+'</span>'+'<i>›</i></button>'+
+    return '<div class="row timedStop'+(x.done?' done':'')+'" data-read-at="item-'+id+'" data-id="'+id+'" draggable="true"><button type="button" class="stopGrip" data-act="movestop" data-id="'+id+'" aria-label="'+esc('移動行程：'+x.name)+'" title="長按拖動，或點一下選日期及位置">'+ic('grip',17)+'</button>'+badge+'<button class="stopButton" data-act="readstop" data-id="'+id+'"><time>'+esc((r.est?'約 ':'')+minHM(r.at))+'</time><span>'+esc(x.name)+altNameHTML(x)+'</span>'+'<i>›</i></button>'+
       (files?'<button type="button" class="stopFile" data-act="chipfile" data-id="'+id+'" aria-label="'+esc(x.name)+'，附件 '+files+'">'+ic('clip',16)+'附件 '+files+'</button>':'')+
       '<button class="kebab" data-act="rowmenu" data-id="'+id+'" aria-label="項目選單">⋯</button></div>';
   }
@@ -4581,6 +4604,7 @@
       '<div class="rcard">'+
         '<div class="nm">'+(idx?'<span class="kin">'+kico(x.kind,14,'inline')+'</span>':'')+
           '<span data-act="focus" data-id="'+x.id+'" style="cursor:pointer">'+esc(x.name)+'</span></div>'+
+        altNameHTML(x)+
         (x.addr?'<div class="ad">'+esc(tidyAddr(x.addr))+'</div>':'')+
         (x.note?'<div class="nt">'+noteHtml(x)+'</div>':'')+chk+
         (x.memo?'<div class="memo"><em>'+ic('note',12)+'我的標註</em>'+memoHtml(x.memo)+'</div>':'')+
@@ -4959,6 +4983,7 @@
   function mapPop(x){
     return '<div style="font:0.875rem -apple-system,PingFang HK,sans-serif;min-width:160px">'+
       '<b style="display:block;margin-bottom:3px">'+esc(x.name)+'</b>'+
+      altNameHTML(x)+
       (x.rating?'<span style="color:#C9700A;font-weight:700">'+ic('star',12,'inline')+' '+(+x.rating).toFixed(1)+'</span> ':'')+
       (x.addr?'<span style="color:#6C757D;font-size:0.78125rem">'+esc(tidyAddr(x.addr))+'</span>':'')+
       ((x.files||[]).length||x.memo? '<div style="color:#6C757D;font-size:0.75rem;margin-top:4px">'+
@@ -5961,7 +5986,7 @@
     if(!x) return;
     var k=kd(x.kind), h='';
     if(x.photoUrl) h+='<div class="pshot"><img src="'+esc(x.photoUrl)+'" alt=""></div>';
-    h+='<div class="phead"><h3 style="margin:0">'+esc(x.name)+'</h3>'+
+    h+='<div class="phead"><h3 style="margin:0">'+esc(x.name)+'</h3>'+altNameHTML(x)+
        '<div class="pmeta">'+kico(x.kind,14,'inline')+' '+esc(k.n)+
        (x.rating?' \u00b7 <b class="prate">'+ic('star',12,'inline')+' '+(+x.rating).toFixed(1)+'</b>'+(x.ratingCount?' <span>('+(+x.ratingCount).toLocaleString()+')</span>':''):'')+
        (function(){ var o=openState(x); if(!o) return '';
@@ -6325,6 +6350,7 @@
         '<div class="tdt'+(r.est?' est':'')+'">'+(r.est?'約<br>':'')+minHM(r.at)+'</div>'+
         '<div class="tdmid tap" data-act="focus" data-id="'+x.id+'">'+
           '<div class="tdn">'+kico(x.kind,14,'inline')+' '+esc(x.name)+'</div>'+
+          altNameHTML(x)+
           (warn? '<div class="tdw">'+ic('clock',11,'inline')+' '+esc(warn)+'</div>':'')+
           (bits.length? '<div class="tdc">'+bits.join('<span class="sep">·</span>')+'</div>':'')+
         '</div>'+
@@ -6645,7 +6671,7 @@
     } else {
       var x=ns.x;
       h+='<div class="nowlbl">下一站'+(ns.left>1? '（今日還有 '+ns.left+' 個）':'')+'</div>';
-      h+='<div class="nowbig">'+kico(x.kind,24,'inline')+' '+esc(x.name)+'</div>';
+      h+='<div class="nowbig">'+kico(x.kind,24,'inline')+' '+esc(x.name)+'</div>'+altNameHTML(x);
       if(x.addr) h+='<div class="nowsub">'+esc(x.addr)+'</div>';
 
       var e=(nowEta && nowEtaFor.indexOf(x.id+'|')===0)? nowEta : null;
