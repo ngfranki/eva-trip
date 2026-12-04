@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-HK" data-build="20261204-v95">
+<html lang="zh-HK" data-build="20261204-v96">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1168,7 +1168,7 @@
       <button data-act="trips">切換旅程</button>
       <button data-act="settings">設定</button>
       <div class="verrow">
-        <div id="ver" data-build="20261204-v95" style="padding-top:0">v95</div>
+        <div id="ver" data-build="20261204-v96" style="padding-top:0">v96</div>
         <button class="forceup" data-act="forceup" type="button">強制更新</button>
       </div>
     </div>
@@ -1236,7 +1236,7 @@
   var SBK = 'sb_publishable_YROUDaSxinrbHH4g7q8gmQ_4za7Ohfj';
   var TABLE='trip_log', AI_URL=SB+'/functions/v1/trip-ai';
   var APP='trip', SESS_KEY='appSession.trip', AUTH=SB+'/functions/v1/app-auth';
-  var APP_VER='20261204-v95';
+  var APP_VER='20261204-v96';
 
   // kind：類型定義（icon、名、有冇座標、預設時間 label）
   var KINDS={
@@ -4372,24 +4372,30 @@
   function officialVenueSite(x){
     return matchesCheckedVenue(x,x.verifiedSite) ? venueUrl(x.verifiedSite.url) : '';
   }
+  function venueCoordinates(x){
+    var lat=String(x.lat==null?'':x.lat).trim(), lng=String(x.lng==null?'':x.lng).trim();
+    if(lat && lng && Math.abs(Number(lat))<=90 && Math.abs(Number(lng))<=180){
+      return Number(lat)+','+Number(lng);
+    }
+    return '';
+  }
   function venueMap(x){
     if(!kd(x.kind).geo) return '';
+    var destination=venueCoordinates(x) || (x.addr||'').trim() || (x.name||'').trim();
+    return destination ? 'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:destination}) : '';
+  }
+  function googlePlaceDetails(x){
     var officialMap=venueUrl(x.mapUrl);
     if(officialMap && /^(?:www\.)?google\.[a-z.]+$|^maps\.app\.goo\.gl$|^maps\.google\.[a-z.]+$/.test(new URL(officialMap).hostname)) return officialMap;
-    var precise=x.lat!=null && x.lng!=null && Number.isFinite(+x.lat) && Number.isFinite(+x.lng);
-    var query=x.placeId ? [x.name,x.addr].filter(Boolean).join(' ') :
-      precise ? x.lat+','+x.lng : [x.name,x.addr].filter(Boolean).join(' ');
-    if(!query) return '';
-    var params=new URLSearchParams({api:'1',query:query});
-    if(x.placeId) params.set('query_place_id',x.placeId);
-    return 'https://www.google.com/maps/search/?'+params;
+    if(!x.placeId) return '';
+    var query=[x.name,x.addr].filter(Boolean).join(' ') || venueCoordinates(x);
+    return query ? 'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:query,query_place_id:x.placeId}) : '';
   }
   function appleVenueMap(x){
-    var name=(x.name||'').trim(), address=(x.addr||'').trim();
-    var lat=String(x.lat==null?'':x.lat).trim(), lng=String(x.lng==null?'':x.lng).trim();
+    var name=(x.name||'').trim(), address=(x.addr||'').trim(), coordinate=venueCoordinates(x);
     var params=new URLSearchParams();
-    if(lat && lng && Math.abs(Number(lat))<=90 && Math.abs(Number(lng))<=180){
-      params.set('coordinate',Number(lat)+','+Number(lng));
+    if(coordinate){
+      params.set('coordinate',coordinate);
     }else if(address){
       params.set('address',address);
     }else{
@@ -4418,6 +4424,7 @@
     if(detail && x.phone) links.push('<a href="tel:'+esc(String(x.phone).replace(/[^+0-9]/g,''))+'">'+ic('phone',16)+esc(x.phone)+'</a>');
     link(map,'Google Maps','map');
     link(appleVenueMap(x),'Apple 地圖','pin');
+    link(googlePlaceDetails(x),'Google 地點資料','info');
     if(matchesCheckedVenue(x,x.locationNotice) && x.locationNotice.directionsLabel){
       link('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(x.lat+','+x.lng),x.locationNotice.directionsLabel,'pin');
     }
