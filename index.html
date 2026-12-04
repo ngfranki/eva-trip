@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-HK" data-build="20261125-v94">
+<html lang="zh-HK" data-build="20261204-v95">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1168,7 +1168,7 @@
       <button data-act="trips">切換旅程</button>
       <button data-act="settings">設定</button>
       <div class="verrow">
-        <div id="ver" data-build="20261125-v94" style="padding-top:0">v94</div>
+        <div id="ver" data-build="20261204-v95" style="padding-top:0">v95</div>
         <button class="forceup" data-act="forceup" type="button">強制更新</button>
       </div>
     </div>
@@ -1236,7 +1236,7 @@
   var SBK = 'sb_publishable_YROUDaSxinrbHH4g7q8gmQ_4za7Ohfj';
   var TABLE='trip_log', AI_URL=SB+'/functions/v1/trip-ai';
   var APP='trip', SESS_KEY='appSession.trip', AUTH=SB+'/functions/v1/app-auth';
-  var APP_VER='20261125-v94';
+  var APP_VER='20261204-v95';
 
   // kind：類型定義（icon、名、有冇座標、預設時間 label）
   var KINDS={
@@ -4384,6 +4384,20 @@
     if(x.placeId) params.set('query_place_id',x.placeId);
     return 'https://www.google.com/maps/search/?'+params;
   }
+  function appleVenueMap(x){
+    var name=(x.name||'').trim(), address=(x.addr||'').trim();
+    var lat=String(x.lat==null?'':x.lat).trim(), lng=String(x.lng==null?'':x.lng).trim();
+    var params=new URLSearchParams();
+    if(lat && lng && Math.abs(Number(lat))<=90 && Math.abs(Number(lng))<=180){
+      params.set('coordinate',Number(lat)+','+Number(lng));
+    }else if(address){
+      params.set('address',address);
+    }else{
+      return name ? 'https://maps.apple.com/search?'+new URLSearchParams({query:name}) : '';
+    }
+    if(name) params.set('name',name);
+    return 'https://maps.apple.com/place?'+params;
+  }
   function stopPlacePreview(x,detail){
     if(!kd(x.kind).geo) return '';
     var map=venueMap(x), site=officialVenueSite(x), photo=venueUrl(x.photoUrl);
@@ -4403,6 +4417,7 @@
     if(detail && x.rating)fact('star',Number(x.rating).toFixed(1)+(x.ratingCount?'（'+Number(x.ratingCount).toLocaleString()+' 則評分）':''));
     if(detail && x.phone) links.push('<a href="tel:'+esc(String(x.phone).replace(/[^+0-9]/g,''))+'">'+ic('phone',16)+esc(x.phone)+'</a>');
     link(map,'Google Maps','map');
+    link(appleVenueMap(x),'Apple 地圖','pin');
     if(matchesCheckedVenue(x,x.locationNotice) && x.locationNotice.directionsLabel){
       link('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(x.lat+','+x.lng),x.locationNotice.directionsLabel,'pin');
     }
