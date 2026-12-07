@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-HK" data-build="20261204-v96">
+<html lang="zh-HK" data-build="20261207-v97">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -857,6 +857,7 @@
     .sec.shut .secbody{display:block !important}
     .rcard{background:#f7f7f7 !important; break-inside:avoid}
     .sec,.day,.row{break-inside:avoid}
+    .dayToday{display:none !important}
     .sech h2{font-size:15pt}
     .dayh h3{font-size:12pt}
     .dayw{font-size:9pt; margin-left:0}
@@ -1034,6 +1035,17 @@
     .dayPages .daySummary[aria-expanded=true]{background:transparent}
     .dayPages .day:has(>.daySummary[aria-expanded=true]){padding-bottom:12px}
     .dayPages .daySummary:focus-visible{outline:2px solid var(--moss);outline-offset:1px;border-radius:5px}
+    .dayPages>.day.isToday{
+      background:color-mix(in srgb, var(--acc) 14%, var(--paper, var(--surf)));
+      box-shadow:inset 3px 0 0 var(--acc);
+      border-radius:10px;
+      scroll-margin-top:72px;
+    }
+    .dayToday{
+      flex:none;align-self:center;padding:0 7px;border-radius:99px;
+      background:var(--acc);color:#fff;font-style:normal;font-weight:800;
+      font-size:0.75rem;letter-spacing:.04em;line-height:1.55;white-space:nowrap;
+    }
   }
   @media screen{
     @container itinerary (min-width:500px){
@@ -1044,6 +1056,7 @@
       .dayPages>.day:has(>.daySummary[aria-expanded=true]){grid-column:1/-1}
       .dayPages>.day:nth-child(odd):has(+.day>.daySummary[aria-expanded=true]){grid-column:1/-1}
       .dayPages>.day:has(>.daySummary[aria-expanded=true])>.daySummary{border-bottom:1px solid var(--rule);margin-bottom:10px}
+      .dayPages>.day.isToday{border-color:var(--acc);background:color-mix(in srgb, var(--acc) 14%, var(--paper))}
     }
   }
   @media screen and (max-width:820px), screen and (pointer:coarse){
@@ -1175,7 +1188,7 @@
       <button data-act="trips">切換旅程</button>
       <button data-act="settings">設定</button>
       <div class="verrow">
-        <div id="ver" data-build="20261204-v96" style="padding-top:0">v96</div>
+        <div id="ver" data-build="20261207-v97" style="padding-top:0">v97</div>
         <button class="forceup" data-act="forceup" type="button">強制更新</button>
       </div>
     </div>
@@ -1243,7 +1256,7 @@
   var SBK = 'sb_publishable_YROUDaSxinrbHH4g7q8gmQ_4za7Ohfj';
   var TABLE='trip_log', AI_URL=SB+'/functions/v1/trip-ai';
   var APP='trip', SESS_KEY='appSession.trip', AUTH=SB+'/functions/v1/app-auth';
-  var APP_VER='20261204-v96';
+  var APP_VER='20261207-v97';
 
   // kind：類型定義（icon、名、有冇座標、預設時間 label）
   var KINDS={
@@ -3742,6 +3755,67 @@
     if(Math.abs(pane.scrollTop-target)>1)pane.scrollTop=target;
   }
 
+  // 每日行程：今日嗰行要喺畫面入面。已經睇到就唔好搶走閱讀位置。
+  var todayShown='', todayTick=null, todayTickAt=0;
+  function scrollDayIntoView(el, behavior, force){
+    var docEl=$('doc');
+    if(!docEl || !el) return;
+    var docR=docEl.getBoundingClientRect();
+    var row=el.getBoundingClientRect();
+    var header=docEl.querySelector('.top');
+    var head=header ? Math.max(0, header.getBoundingClientRect().bottom-docR.top) : 0;
+    var dock=document.querySelector('.tripDock');
+    var dockH=0;
+    if(dock && getComputedStyle(dock).display!=='none'){
+      var dockR=dock.getBoundingClientRect();
+      if(dockR.top<docR.bottom) dockH=docR.bottom-dockR.top;
+    }
+    var topLimit=docR.top+head+4, botLimit=docR.bottom-dockH-4;
+    if(!force && row.height>0 && row.top>=topLimit-1 && row.bottom<=botLimit+1) return;
+    docEl.scrollTo({top:Math.max(0, docEl.scrollTop+(row.top-docR.top)-head-6), behavior:behavior||'auto'});
+  }
+  function revealTodayRow(opened){
+    if(printDays || moveLanding) return;
+    var d=todayInTrip();
+    var key=(curTrip()?curTrip().id:'')+'|'+(d||'');
+    var changed=todayShown!==key;
+    todayShown=key;
+    if(!d || (!opened && !changed)) return;
+    var el=$('s-d'+days().indexOf(d));
+    if(el) scrollDayIntoView(el, (!opened && changed)?'smooth':'auto', false);
+  }
+  function jumpToToday(){
+    if(view!=='trip') return;
+    var d=todayInTrip();
+    if(!d) return;
+    var el=$('s-d'+days().indexOf(d));
+    if(!el) return;
+    todayShown=(curTrip()?curTrip().id:'')+'|'+d;
+    scrollDayIntoView(el, 'smooth', true);
+  }
+  // 當地午夜一過就重新判斷「今日」。分頁喺背景就等返嚟先畫。
+  function armTodayTick(){
+    if(!state || view!=='trip') return;
+    var anchor=todayInTrip() || (days()[0]||'');
+    var tz=anchor ? dayTzMin(anchor) : null;
+    var local=tz==null ? new Date() : atTz(new Date(), tz);
+    var next=new Date(local.getFullYear(), local.getMonth(), local.getDate()+1, 0, 0, 3);
+    var ms=next.getTime()-local.getTime();
+    if(!(ms>1000) || ms>36*3600*1000) ms=60000;
+    var fire=Date.now()+ms;
+    if(todayTick && Math.abs(fire-todayTickAt)<1500) return;
+    if(todayTick) clearTimeout(todayTick);
+    todayTickAt=fire;
+    todayTick=setTimeout(function(){
+      todayTick=null; todayTickAt=0;
+      if(state && view==='trip' && !document.hidden){
+        var key=(curTrip()?curTrip().id:'')+'|'+(todayInTrip()||'');
+        if(key!==todayShown) render();
+      }
+      armTodayTick();
+    }, ms);
+  }
+
   // ---------- render ----------
   function render(){
     if(!state) return;
@@ -3769,6 +3843,9 @@
     $('main').innerHTML=h;
     if(moveCaption) positionMovedStop();
     restoreReadingPosition(reading);
+    var pageNow=$('main').firstElementChild;
+    revealTodayRow(!reading || !reading.page || !pageNow || reading.page!==pageNow.dataset.readPage);
+    armTodayTick();
     $('toc').innerHTML=toc();
     var v=$('ver'); if(v) v.textContent='v '+APP_VER;
     drawMap();
@@ -4496,9 +4573,11 @@
     var ds=days();
     if(!ds.length) return '<div class="sec" id="s-itin"><div class="sech" data-read-at="itinerary"><h2>行程</h2></div><div class="empty">未定日期。按右上角 ⋯ 輸入出發同返程日。</div></div>';
     var h='<div class="sec" id="s-itin"><div class="sech" data-read-at="itinerary"><span class="friendStamp" aria-hidden="true"></span><h2>每日行程</h2><span class="n">'+ds.length+' 日</span></div><div class="dayPages">';
+    var todayD=printDays?'':todayInTrip();
     ds.forEach(function(d,i){
       var dest=dayDestination(d), opened=expandedDay===curTrip().id+'|'+d || printDays;
-      h+='<div class="day daySumWrap" id="s-d'+i+'"><button class="daySummary" data-read-at="day-'+d+'" data-act="showday" data-d="'+d+'" aria-expanded="'+opened+'"><b>Day '+(i+1)+'</b><span class="dayPlace"><strong>'+esc(dest.name)+'</strong><small>'+md(d)+'（'+dow(d)+'）</small></span><i>'+ic('chev',13)+'</i></button>';
+      var isToday=d===todayD;
+      h+='<div class="day daySumWrap'+(isToday?' isToday':'')+'" id="s-d'+i+'"><button class="daySummary" data-read-at="day-'+d+'" data-act="showday" data-d="'+d+'" aria-expanded="'+opened+'"'+(isToday?' aria-current="date"':'')+'><b>Day '+(i+1)+'</b><span class="dayPlace"><strong>'+esc(dest.name)+'</strong><small>'+md(d)+'（'+dow(d)+'）</small>'+(isToday?'<em class="dayToday">今日</em>':'')+'</span><i>'+ic('chev',13)+'</i></button>';
       if(!opened){h+='</div>';return;}
       var arr=dayItems(d), c=dayColor(i), tot=sumHome(arr);
       var schedule=new Map(dayPlan(d).map(function(r){return [r.x.id,r];}));
@@ -6248,6 +6327,24 @@
     var m=Math.max(1,Math.round(sec/60));
     return m>=60? Math.floor(m/60)+' 小時'+(m%60? ' '+(m%60)+' 分':'') : m+' 分鐘';
   }
+  // 呢一日「而家」嘅時區（分鐘）。先用天氣記錄嘅 offset，冇就用當日座標估。
+  // 日本係 Asia/Tokyo（UTC+9，lngTz）。完全冇座標先回 null，呼叫端再用部機日期。
+  function dayTzMin(d){
+    var w=d ? wxGet(d) : null;
+    if(w && w.tz!=null) return w.tz;
+    var pt=d ? dayPt(d) : null;
+    if(pt && pt.lat!=null && pt.lng!=null && isFinite(+pt.lat) && isFinite(+pt.lng)) return lngTz(pt.lng, pt.lat);
+    return null;
+  }
+  // 行程入面、當地曆日等於而家嘅那一日。唔喺行程期間回空字串，列表就唔加「今日」。
+  function todayInTrip(){
+    var ds=days();
+    for(var i=0;i<ds.length;i++){
+      var tz=dayTzMin(ds[i]);
+      if((tz==null ? today() : fmtD(atTz(new Date(), tz)))===ds[i]) return ds[i];
+    }
+    return '';
+  }
   // 當地時間（用當日天氣記錄嘅時區，冇就用經度估 —— 部機時區喺旅行時係錯嘅）
   function localNow(d, lng, lat){
     var w=d? wxGet(d) : null;
@@ -7585,7 +7682,7 @@
       dl(tn.replace(/[^\w\u4e00-\u9fa5-]+/g,'_')+'.ics', txt, 'text/calendar;charset=utf-8');
       setSync('ok','已輸出 '+icsOut.n+' 個行事曆項目');
     }
-    else if(act==='now'){ nowSheet(); }
+    else if(act==='now'){ jumpToToday(); nowSheet(); }
     else if(act==='gpsoff'){ gpsStop(); setSync('ok','定位已熄'); closeSheet(); }
     else if(act==='etaretry'){ ev.preventDefault(); nowEtaNA=''; nowEta=null; nowEtaFor=''; nowRender(); }
     else if(act==='traffic'){
@@ -7930,6 +8027,11 @@
     if(e.target.id==='aiText'){ e.target.style.height='auto'; e.target.style.height=Math.min(120,e.target.scrollHeight)+'px'; }
   });
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) refreshIfChanged(); });
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden || !state || view!=='trip') return;
+    var key=(curTrip()?curTrip().id:'')+'|'+(todayInTrip()||'');
+    if(key!==todayShown) render();
+  });
   setInterval(refreshIfChanged,45000);
   setInterval(function(){
     var a=document.querySelector('[data-clk="loc"]'); if(!a) return;
